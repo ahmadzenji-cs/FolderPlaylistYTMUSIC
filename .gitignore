@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+.vscode/
+dist/
+build/
+*.log
+*.png
+*.svg
+.env
+.idea/
+*/.DS_Store

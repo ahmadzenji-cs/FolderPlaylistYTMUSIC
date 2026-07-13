@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Playlist Folders</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <h1>Playlist folders</h1>
+      <p>Scan your current YouTube Music page for playlists and place them into custom folders.</p>
+
+      <div class="actions">
+        <button id="scanButton">Scan playlists</button>
+        <button id="refreshButton" class="secondary">Refresh view</button>
+      </div>
+
+      <label class="field">
+        <span>Folder name</span>
+        <input id="folderName" type="text" placeholder="e.g. Chill / Work" />
+      </label>
+
+      <div id="playlistList" class="playlist-list"></div>
+      <div id="status" class="status">Open YouTube Music and scan for playlists.</div>
+      <button id="saveButton">Save folder</button>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
