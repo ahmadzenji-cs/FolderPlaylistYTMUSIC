@@ -13,6 +13,67 @@ function normalizeUrl(url) {
   }
 }
 
+function cleanText(s) {
+  return (s || '').replace(/\s+/g, ' ').trim();
+}
+
+function isBadPlaylistTitle(t) {
+  if (!t) return true;
+  const s = cleanText(t);
+  if (s.length < 2) return true;
+  const bad = [
+    /^play all$/i,
+    /^shuffle play$/i,
+    /^add to queue$/i,
+    /^more$/i,
+    /^menu$/i,
+    /^play$/i,
+    /^share$/i
+  ];
+  return bad.some((re) => re.test(s));
+}
+
+function getPlaylistTitleFromAnchor(node) {
+  if (!node || !node.getAttribute) return '';
+
+  function getTextFromElement(el) {
+    if (!el) return '';
+    const titleAttr = el.getAttribute('aria-label') || el.getAttribute('title');
+    const titleText = cleanText(titleAttr || '');
+    if (titleText && !isBadPlaylistTitle(titleText)) return titleText;
+    let text = el.textContent || el.innerText || '';
+    if (el.querySelector) {
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll('.ytm-folder-badge').forEach((badge) => badge.remove());
+      text = clone.textContent || clone.innerText || '';
+    }
+    text = cleanText(text);
+    if (text && !isBadPlaylistTitle(text)) return text;
+    return '';
+  }
+
+  const selectors = ['yt-formatted-string', '.title', '.title-text', '.yt-simple-endpoint', 'span', 'h3', 'h2'];
+  const group = node.closest && node.closest('ytmusic-two-row-item-renderer, ytmusic-responsive-list-item-renderer, ytmusic-playlist-shelf-renderer, ytmusic-item-section-renderer, ytmusic-carousel-shelf-renderer, ytmusic-shelf-renderer');
+  if (group) {
+    for (const sel of selectors) {
+      const el = group.querySelector && group.querySelector(sel);
+      const text = getTextFromElement(el);
+      if (text) return text;
+    }
+  }
+
+  const directTitle = getTextFromElement(node);
+  if (directTitle) return directTitle;
+
+  for (const sel of selectors) {
+    const el = node.querySelector && node.querySelector(sel);
+    const text = getTextFromElement(el);
+    if (text) return text;
+  }
+
+  return '';
+}
+
 function isHomePage() {
   try {
     const host = (location.hostname || '').toLowerCase();
@@ -46,9 +107,9 @@ function looksLikePlaylistLink(node) {
     const dataHrefRaw = node.getAttribute ? (node.getAttribute('data-url') || '') : '';
     const href = (hrefRaw + '').toLowerCase();
     const dataHref = (dataHrefRaw + '').toLowerCase();
-    const textAttr = node.getAttribute ? (node.getAttribute('aria-label') || node.getAttribute('title') || '') : '';
-    const text = (getText(node) || textAttr || '').toLowerCase();
-    return href.includes('/playlist') || href.includes('list=') || dataHref.includes('/playlist') || dataHref.includes('list=') || text.includes('playlist');
+    const playlistHref = href.includes('/playlist') || href.includes('list=') || dataHref.includes('/playlist') || dataHref.includes('list=');
+    if (!playlistHref) return false;
+    return !!node.closest && !!node.closest('ytmusic-two-row-item-renderer, ytmusic-responsive-list-item-renderer, ytmusic-playlist-shelf-renderer, ytmusic-shelf-renderer, ytmusic-item-section-renderer, ytmusic-carousel-shelf-renderer');
   } catch (e) {
     return false;
   }
@@ -58,16 +119,136 @@ function extractPlaylists() {
   const results = [];
   const seen = new Set();
 
+  function cleanText(s) {
+    return (s || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function findTitleFromNode(node) {
+    try {
+      if (!node) return '';
+
+      function isBadLabel(t) {
+        if (!t) return true;
+        const s = t.trim();
+        if (s.length < 2) return true;
+        const bad = [
+          /^play all$/i,
+          /^shuffle play$/i,
+          /^add to queue$/i,
+          /^more$/i,
+          /^menu$/i,
+          /^play$/i,
+          /^share$/i
+        ];
+        for (const re of bad) if (re.test(s)) return true;
+        return false;
+      }
+
+      function getTextFromElement(el) {
+        if (!el) return '';
+        const attrText = el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'));
+        if (attrText && !isBadLabel(attrText)) return cleanText(attrText);
+        const txt = cleanText(el.textContent || el.innerText || '');
+        if (txt && !isBadLabel(txt)) return txt;
+        return '';
+      }
+
+      const directLabel = getTextFromElement(node);
+      if (directLabel) return directLabel;
+
+      const renderer = node.closest && node.closest('ytmusic-two-row-item-renderer, ytmusic-responsive-list-item-renderer, ytmusic-playlist-shelf-renderer, ytmusic-item-section-renderer, ytmusic-carousel-shelf-renderer, ytmusic-shelf-renderer');
+      const selectors = [
+        'yt-formatted-string.title',
+        'yt-formatted-string#title',
+        'yt-formatted-string',
+        '.title',
+        'span.title',
+        '.subtitle',
+        'h3',
+        'h2',
+        'span'
+      ];
+
+      if (renderer) {
+        for (const sel of selectors) {
+          const el = renderer.querySelector && renderer.querySelector(sel);
+          const title = getTextFromElement(el);
+          if (title) return title;
+        }
+      }
+
+      const parentSelectors = [
+        'ytmusic-two-row-item-renderer',
+        'ytmusic-responsive-list-item-renderer',
+        'ytmusic-playlist-shelf-renderer'
+      ];
+      for (const sel of parentSelectors) {
+        const parent = node.closest && node.closest(sel);
+        if (parent) {
+          for (const s of selectors) {
+            const el = parent.querySelector && parent.querySelector(s);
+            const title = getTextFromElement(el);
+            if (title) return title;
+          }
+        }
+      }
+
+      if (node.parentElement) {
+        for (const sel of selectors) {
+          const el = node.parentElement.querySelector && node.parentElement.querySelector(sel);
+          const title = getTextFromElement(el);
+          if (title) return title;
+        }
+      }
+
+      const sibling = node.nextElementSibling || node.previousElementSibling;
+      const siblingText = getTextFromElement(sibling);
+      if (siblingText) return siblingText;
+
+      return '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  const candidates = new Map();
+  function isBadLabel(t) {
+    if (!t) return true;
+    const s = t.trim();
+    if (s.length < 2) return true;
+    const bad = [
+      /^play all$/i,
+      /^shuffle play$/i,
+      /^add to queue$/i,
+      /^more$/i,
+      /^menu$/i,
+      /^play$/i,
+      /^share$/i
+    ];
+    for (const re of bad) if (re.test(s)) return true;
+    return false;
+  }
+
+  function titleScore(title) {
+    if (!title) return 0;
+    let score = cleanText(title).length;
+    if (!isBadLabel(title)) score += 100;
+    return score;
+  }
+
   const nodes = Array.from(document.querySelectorAll('a[href], [data-url], [data-playlist-id]'));
   for (const node of nodes) {
     if (!looksLikePlaylistLink(node)) continue;
     const href = node.getAttribute('href') || node.getAttribute('data-url') || '';
     const url = normalizeUrl(href || '');
-    if (!url || url.includes('watch') || seen.has(url)) continue;
-    const title = (node.getAttribute('aria-label') || node.getAttribute('title') || getText(node) || 'Untitled playlist').trim();
-    if (!title) continue;
-    seen.add(url);
-    results.push({ id: url, title, url });
+    if (!url || url.includes('watch')) continue;
+    const title = getPlaylistTitleFromAnchor(node) || '';
+    if (!title || isBadPlaylistTitle(title)) continue;
+
+    if (!seen.has(url)) {
+      seen.add(url);
+      results.push({ id: url, title: cleanText(title), url });
+    }
   }
 
   if (!results.length) {
@@ -78,10 +259,10 @@ function extractPlaylists() {
           const href = node.getAttribute && (node.getAttribute('href') || node.getAttribute('data-url') || '') || '';
           const url = normalizeUrl(href || '');
           if (!url || url.includes('watch') || seen.has(url)) continue;
-          const title = (node.getAttribute && (node.getAttribute('aria-label') || node.getAttribute('title')) || getText(node) || '').trim();
-          if (!title) continue;
+          const title = getPlaylistTitleFromAnchor(node) || '';
+          if (!title || isBadPlaylistTitle(title)) continue;
           seen.add(url);
-          results.push({ id: url, title, url });
+          results.push({ id: url, title: cleanText(title), url });
         }
       } catch (e) {
         // ignore
@@ -249,10 +430,44 @@ function renderFolderPanel(folders) {
 
   if (!folders || !folders.length) return;
 
+  removePanelAndBadges();
+  const pageTitleMap = new Map();
+  document.querySelectorAll('a[href*="/playlist"], a[href*="list="]').forEach((node) => {
+    try {
+      const url = normalizeUrl(node.getAttribute('href') || '');
+      const title = getPlaylistTitleFromAnchor(node);
+      if (url && title && !isBadPlaylistTitle(title)) {
+        const current = pageTitleMap.get(url);
+        if (!current || title.length > current.length) {
+          pageTitleMap.set(url, title);
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
+  });
+
+  let updatedStorage = false;
+  const normalizedFolders = folders.map((folder) => {
+    const playlists = (folder.playlists || []).map((pl) => {
+      const pageTitle = pageTitleMap.get(pl.url);
+      if (pageTitle && pageTitle !== pl.title) {
+        updatedStorage = true;
+        return { ...pl, title: pageTitle };
+      }
+      return pl;
+    });
+    return { ...folder, playlists };
+  });
+
+  if (updatedStorage) {
+    chrome.storage.local.set({ [STORAGE_KEY]: normalizedFolders });
+  }
+
   const panel = document.createElement('section');
   panel.id = 'ytm-playlist-folder-panel';
 
-  const html = folders.map((folder, idx) => {
+  const html = normalizedFolders.map((folder, idx) => {
     const items = (folder.playlists || []).map((pl) => `
       <div class="ytm-playlist-entry">
         <div class="ytm-playlist-thumb" data-url="${pl.url}"></div>
@@ -393,27 +608,55 @@ function openFolderEditor(card, index) {
     if (!folder) return;
 
     const pagePlaylists = extractPlaylists();
+    const existingTitles = new Map((folder.playlists || []).map((fp) => [fp.url, fp.title]));
 
     const editor = document.createElement('div');
     editor.className = 'ytm-folder-editor';
+
+    const folderNameInput = document.createElement('input');
+    folderNameInput.type = 'text';
+    folderNameInput.value = folder.name || '';
+    folderNameInput.placeholder = 'Folder name';
+    folderNameInput.style.width = '100%';
+    folderNameInput.style.padding = '10px 12px';
+    folderNameInput.style.borderRadius = '10px';
+    folderNameInput.style.border = '1px solid rgba(255,255,255,0.08)';
+    folderNameInput.style.background = 'rgba(255,255,255,0.04)';
+    folderNameInput.style.color = '#f8fafc';
+    folderNameInput.style.marginBottom = '10px';
+    folderNameInput.style.fontSize = '13px';
+    folderNameInput.style.boxSizing = 'border-box';
+
+    editor.appendChild(folderNameInput);
 
     const list = document.createElement('div');
     for (const playlist of pagePlaylists) {
       const row = document.createElement('label');
       row.className = 'row';
+      row.style.display = 'flex';
+      row.style.alignItems = 'center';
+      row.style.gap = '8px';
       row.style.cursor = 'pointer';
+      row.dataset.url = playlist.url;
+      row.dataset.originalTitle = existingTitles.get(playlist.url) || playlist.title;
 
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.value = playlist.url;
       checkbox.checked = (folder.playlists || []).some((fp) => fp.url === playlist.url);
 
-      const title = document.createElement('span');
-      title.textContent = playlist.title;
-      title.style.flex = '1';
+      const titleText = document.createElement('span');
+      titleText.textContent = row.dataset.originalTitle;
+      titleText.style.flex = '1';
+      titleText.style.color = '#e6eef8';
+      titleText.style.fontSize = '13px';
+      titleText.style.whiteSpace = 'nowrap';
+      titleText.style.overflow = 'hidden';
+      titleText.style.textOverflow = 'ellipsis';
+      titleText.style.minWidth = '0';
 
       row.appendChild(checkbox);
-      row.appendChild(title);
+      row.appendChild(titleText);
       list.appendChild(row);
     }
 
@@ -444,12 +687,30 @@ function openFolderEditor(card, index) {
 
     save.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      const checked = Array.from(list.querySelectorAll('input[type="checkbox"]')).filter((input) => input.checked).map((input) => input.value);
-      const selected = pagePlaylists.filter((playlist) => checked.includes(playlist.url));
+      const selected = [];
+      Array.from(list.querySelectorAll('.row')).forEach((row) => {
+        const checkbox = row.querySelector('input[type="checkbox"]');
+        if (!checkbox || !checkbox.checked) return;
+        const url = checkbox.value;
+        const title = row.dataset.originalTitle || '';
+        selected.push({ url, title });
+      });
+
+      const newFolderName = cleanText(folderNameInput.value) || folder.name || 'Untitled folder';
+      if (!newFolderName) {
+        window.alert('Folder name cannot be empty.');
+        return;
+      }
+
+      if (!selected.length) {
+        window.alert('Select at least one playlist to save.');
+        return;
+      }
 
       chrome.storage.local.get(STORAGE_KEY, (res2) => {
         const folders2 = Array.isArray(res2[STORAGE_KEY]) ? res2[STORAGE_KEY] : [];
         if (!folders2[index]) return;
+        folders2[index].name = newFolderName;
         folders2[index].playlists = selected;
         chrome.storage.local.set({ [STORAGE_KEY]: folders2 }, () => {
           renderFolderPanel(folders2);
