@@ -480,8 +480,8 @@ function renderFolderPanel(folders) {
         <div class="ytm-folder-header">
           <div class="ytm-folder-title">${folder.name}</div>
           <div style="margin-left:auto;display:flex;gap:6px;align-items:center">
-            <button class="ytm-edit-btn" type="button" aria-label="Edit folder" title="Edit folder">?</button>
-            <button class="ytm-delete-btn ytm-edit-btn" type="button" aria-label="Delete folder" title="Delete folder">??</button>
+            <button class="ytm-edit-btn" type="button" aria-label="Edit folder" title="Edit folder">Edit</button>
+            <button class="ytm-delete-btn ytm-edit-btn" type="button" aria-label="Delete folder" title="Delete folder">Delete</button>
             <span class="ytm-caret">?</span>
           </div>
         </div>
@@ -490,6 +490,19 @@ function renderFolderPanel(folders) {
   }).join('');
 
   panel.innerHTML = html;
+
+  const addFolderButton = document.createElement('button');
+  addFolderButton.id = 'ytm-add-folder-btn';
+  addFolderButton.className = 'ytm-edit-btn';
+  addFolderButton.type = 'button';
+  addFolderButton.textContent = 'Add folder';
+  addFolderButton.style.display = 'inline-flex';
+  addFolderButton.style.marginBottom = '12px';
+  addFolderButton.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openFolderEditor(panel, -1);
+  });
+  panel.insertBefore(addFolderButton, panel.firstChild);
 
   const target = document.querySelector('ytmusic-section-list-renderer, ytmusic-shelf-renderer, #contents, main');
   if (target && target.parentElement) {
@@ -604,7 +617,8 @@ function openFolderEditor(card, index) {
 
   chrome.storage.local.get(STORAGE_KEY, (result) => {
     const folders = Array.isArray(result[STORAGE_KEY]) ? result[STORAGE_KEY] : [];
-    const folder = folders[index];
+    const isNewFolder = index < 0;
+    const folder = isNewFolder ? { name: '', playlists: [] } : folders[index];
     if (!folder) return;
 
     const pagePlaylists = extractPlaylists();
@@ -709,9 +723,13 @@ function openFolderEditor(card, index) {
 
       chrome.storage.local.get(STORAGE_KEY, (res2) => {
         const folders2 = Array.isArray(res2[STORAGE_KEY]) ? res2[STORAGE_KEY] : [];
-        if (!folders2[index]) return;
-        folders2[index].name = newFolderName;
-        folders2[index].playlists = selected;
+        if (isNewFolder) {
+          folders2.push({ name: newFolderName, playlists: selected });
+        } else {
+          if (!folders2[index]) return;
+          folders2[index].name = newFolderName;
+          folders2[index].playlists = selected;
+        }
         chrome.storage.local.set({ [STORAGE_KEY]: folders2 }, () => {
           renderFolderPanel(folders2);
           annotatePlaylists(folders2);
