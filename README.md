@@ -23,3 +23,6 @@ The extension will show a folder panel on the YouTube Music page and label match
 
 - This is a browser-side organizer for existing playlists.
 - YouTube Music does not expose a public API for moving playlists into its native folder system, so this version adds a visible grouping layer on top of the page.
+
+## Things to Add 
+- UI Fix for the buttons (add/show/toggle-down) 
